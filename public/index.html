@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Borrador de presupuesto de reforma</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 16px;color:#1a1a1a}
+textarea{width:100%;min-height:130px;font:inherit;padding:10px;box-sizing:border-box}button{font:inherit;padding:10px 18px;margin-top:8px;cursor:pointer}
+table{border-collapse:collapse;width:100%;margin-top:12px}th,td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left}td.n,th.n{text-align:right}
+.note{background:#fff7e0;padding:8px 12px;border-radius:6px}.err{color:#b00020}tfoot td{font-weight:600}</style>
+<h1>Borrador de presupuesto de reforma</h1>
+<p>Pega la solicitud del cliente tal como llega. Gemini extrae los datos y el sistema calcula el borrador con las tarifas de la empresa.</p>
+<label for="t">Solicitud del cliente</label>
+<textarea id="t">Hola, soy Marta, de Valencia. Quiero reformar el baño (unos 6 m2): tirar todo, alicatar, cambiar tuberías y poner sanitarios nuevos. También cambiar el suelo y los muebles de la cocina. Calidad media.</textarea>
+<button id="b">Generar borrador</button>
+<div id="o" aria-live="polite"></div>
+<script>
+const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
+const eur=n=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+b.onclick=async()=>{o.replaceChildren(el('p','Generando…'));b.disabled=true;
+ try{const r=await fetch('/api/presupuesto',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:t.value})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error);const p=d.presupuesto;o.replaceChildren();
+  if(d.ejemplo)o.append(el('p','Modo de ejemplo: respuesta fija, no se analizó el texto.','note'));
+  o.append(el('h2','Borrador para '+(p.cliente.nombre||'cliente')+(p.cliente.ciudad?' ('+p.cliente.ciudad+')':'')),el('p','Calidad: '+p.calidad));
+  const tb=el('table');tb.innerHTML='<thead><tr><th>Estancia</th><th>Concepto</th><th class="n">Cantidad</th><th class="n">Precio</th><th class="n">Importe</th></tr></thead>';
+  const body=el('tbody');for(const l of p.lineas){const tr=el('tr');tr.append(el('td',l.estancia),el('td',l.concepto),el('td',l.cantidad+' '+l.unidad,'n'),el('td',eur(l.precio),'n'),el('td',eur(l.importe),'n'));body.append(tr)}
+  const f=el('tfoot');for(const [k,v] of [['Subtotal',p.subtotal],['IVA',p.iva],[p.parcial?'Total parcial (faltan partidas por medir)':'Total',p.total]]){const tr=el('tr');const c=el('td',k);c.colSpan=4;tr.append(c,el('td',eur(v),'n'));f.append(tr)}
+  tb.append(body,f);o.append(tb);
+  if(p.preguntas.length){o.append(el('h2','Preguntas pendientes para el cliente'));const ul=el('ul');p.preguntas.forEach(q=>ul.append(el('li',q)));o.append(ul)}
+ }catch(e){o.replaceChildren(el('p','Error: '+e.message,'err'))}finally{b.disabled=false}};
+</script></html>

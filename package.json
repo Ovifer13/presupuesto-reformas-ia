@@ -1,0 +1,9 @@
+{
+  "name": "presupuesto-reformas-ia",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Demo: de una solicitud de reforma en texto libre a un borrador de presupuesto, con Gemini",
+  "scripts": { "start": "node src/server.js", "test": "node --test test/" },
+  "engines": { "node": ">=20" }
+}
