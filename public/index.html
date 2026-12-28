@@ -1,27 +1,180 @@
-<!DOCTYPE html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Borrador de presupuesto de reforma</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 16px;color:#1a1a1a}
-textarea{width:100%;min-height:130px;font:inherit;padding:10px;box-sizing:border-box}button{font:inherit;padding:10px 18px;margin-top:8px;cursor:pointer}
-table{border-collapse:collapse;width:100%;margin-top:12px}th,td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left}td.n,th.n{text-align:right}
-.note{background:#fff7e0;padding:8px 12px;border-radius:6px}.err{color:#b00020}tfoot td{font-weight:600}</style>
-<h1>Borrador de presupuesto de reforma</h1>
-<p>Pega la solicitud del cliente tal como llega. Gemini extrae los datos y el sistema calcula el borrador con las tarifas de la empresa.</p>
-<label for="t">Solicitud del cliente</label>
-<textarea id="t">Hola, soy Marta, de Valencia. Quiero reformar el baño (unos 6 m2): tirar todo, alicatar, cambiar tuberías y poner sanitarios nuevos. También cambiar el suelo y los muebles de la cocina. Calidad media.</textarea>
-<button id="b">Generar borrador</button>
-<div id="o" aria-live="polite"></div>
+<style>
+:root { --ink:#1d2424; --muted:#5d6b6b; --line:#dfe5e3; --bg:#f4f2ee; --card:#fff; --accent:#0f5a5a; --accent-soft:#e3efee; --warn:#8a5a00; --warn-soft:#fdf3d9; --err:#b00020; }
+* { box-sizing:border-box; }
+body { margin:0; font:15px/1.5 "Segoe UI",system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+header { background:var(--accent); color:#fff; padding:18px 20px; }
+header div, main { max-width:860px; margin:0 auto; }
+header h1 { font:400 24px Georgia,serif; margin:0; }
+header p { margin:2px 0 0; opacity:.85; font-size:14px; }
+main { padding:20px 16px 48px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+h2 { font:400 19px Georgia,serif; margin:0 0 10px; }
+.kicker { font-size:11px; letter-spacing:.09em; text-transform:uppercase; color:var(--accent); font-weight:600; margin-bottom:2px; }
+label { font-weight:600; display:block; margin-bottom:6px; }
+textarea { width:100%; min-height:110px; font:inherit; padding:10px 12px; border:1px solid #b9c4c2; border-radius:8px; resize:vertical; }
+textarea:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+button { font:inherit; cursor:pointer; border-radius:8px; padding:9px 16px; border:1px solid var(--accent); background:var(--accent); color:#fff; }
+button.ghost { background:#fff; color:var(--accent); }
+button.chip { background:var(--accent-soft); border-color:transparent; color:var(--accent); padding:5px 12px; border-radius:999px; font-size:13px; }
+button:disabled { opacity:.6; cursor:wait; }
+.muted { color:var(--muted); font-size:13px; }
+.rooms { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
+.room { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+.room strong { text-transform:capitalize; }
+.tag { display:inline-block; border-radius:999px; padding:1px 9px; font-size:12px; background:var(--accent-soft); color:var(--accent); margin-left:6px; }
+.tag.warn { background:var(--warn-soft); color:var(--warn); }
+.room ul { margin:6px 0 0; padding-left:18px; font-size:13.5px; }
+table { border-collapse:collapse; width:100%; }
+th { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+td { padding:7px 8px; border-bottom:1px solid var(--line); }
+.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+tr.group td { background:#f6f8f7; font-weight:600; text-transform:capitalize; }
+.totals { margin:14px 0 0 auto; width:min(100%,320px); }
+.totals div { display:flex; justify-content:space-between; padding:4px 8px; font-variant-numeric:tabular-nums; }
+.totals .total { border-top:2px solid var(--accent); margin-top:4px; padding-top:8px; font-size:18px; font-weight:600; }
+.note { background:var(--warn-soft); color:var(--warn); border-radius:8px; padding:8px 12px; margin:0 0 12px; }
+.err { color:var(--err); }
+.questions { margin:0 0 12px; padding-left:20px; }
+pre { background:#f6f8f7; border-radius:8px; padding:12px; overflow:auto; font-size:12.5px; margin:10px 0 0; }
+summary { cursor:pointer; color:var(--accent); }
+footer { font-size:12.5px; color:var(--muted); text-align:center; }
+@media print { header, .no-print { display:none; } body { background:#fff; } .card { border:0; padding:0; } }
+</style>
+</head>
+<body>
+<header><div>
+  <h1>Borrador de presupuesto de reforma</h1>
+  <p>De la solicitud del cliente a un borrador revisable, en segundos.</p>
+</div></header>
+
+<main>
+  <section class="card no-print">
+    <label for="texto">Solicitud del cliente</label>
+    <textarea id="texto"></textarea>
+    <div class="row">
+      <span class="muted">Ejemplos:</span>
+      <span id="ejemplos" class="row" style="margin:0"></span>
+    </div>
+    <div class="row">
+      <button id="generar">Generar borrador</button>
+      <span class="muted">La IA solo interpreta el texto. Los importes los calcula el sistema con la tabla de tarifas.</span>
+    </div>
+  </section>
+  <div id="salida" aria-live="polite"></div>
+  <footer>Demo con tarifas ilustrativas. Los importes no son una oferta real.</footer>
+</main>
+
 <script>
-const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
-const eur=n=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'});
-b.onclick=async()=>{o.replaceChildren(el('p','Generando…'));b.disabled=true;
- try{const r=await fetch('/api/presupuesto',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:t.value})});
-  const d=await r.json();if(!r.ok)throw new Error(d.error);const p=d.presupuesto;o.replaceChildren();
-  if(d.ejemplo)o.append(el('p','Modo de ejemplo: respuesta fija, no se analizó el texto.','note'));
-  o.append(el('h2','Borrador para '+(p.cliente.nombre||'cliente')+(p.cliente.ciudad?' ('+p.cliente.ciudad+')':'')),el('p','Calidad: '+p.calidad));
-  const tb=el('table');tb.innerHTML='<thead><tr><th>Estancia</th><th>Concepto</th><th class="n">Cantidad</th><th class="n">Precio</th><th class="n">Importe</th></tr></thead>';
-  const body=el('tbody');for(const l of p.lineas){const tr=el('tr');tr.append(el('td',l.estancia),el('td',l.concepto),el('td',l.cantidad+' '+l.unidad,'n'),el('td',eur(l.precio),'n'),el('td',eur(l.importe),'n'));body.append(tr)}
-  const f=el('tfoot');for(const [k,v] of [['Subtotal',p.subtotal],['IVA',p.iva],[p.parcial?'Total parcial (faltan partidas por medir)':'Total',p.total]]){const tr=el('tr');const c=el('td',k);c.colSpan=4;tr.append(c,el('td',eur(v),'n'));f.append(tr)}
-  tb.append(body,f);o.append(tb);
-  if(p.preguntas.length){o.append(el('h2','Preguntas pendientes para el cliente'));const ul=el('ul');p.preguntas.forEach(q=>ul.append(el('li',q)));o.append(ul)}
- }catch(e){o.replaceChildren(el('p','Error: '+e.message,'err'))}finally{b.disabled=false}};
-</script></html>
+const EJEMPLOS = {
+  'Baño y cocina': 'Hola, soy Marta, de Valencia. Quiero reformar el baño (unos 6 m2): tirar todo, alicatar, cambiar tuberías y poner sanitarios nuevos. También cambiar el suelo y los muebles de la cocina. Calidad media.',
+  'Piso completo': 'Buenas, soy Javier, de Alicante. Quiero pintar todo el piso: salón de 22 m2 y dos dormitorios de 12 y 10 m2. También cambiar 4 ventanas del salón. Algo económico.',
+  'Faltan datos': 'Hola, quería saber cuánto cuesta reformar la cocina entera y poner suelo nuevo en el salón.',
+};
+const TRABAJOS = { demolicion: 'Demolición', alicatado: 'Alicatado', suelo: 'Suelo nuevo', pintura: 'Pintura', fontaneria: 'Fontanería', electricidad: 'Electricidad', mobiliario_cocina: 'Mobiliario de cocina', sanitarios: 'Sanitarios', ventanas: 'Ventanas' };
+const CALIDAD = { basica: 'básica', media: 'media', alta: 'alta' };
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const eur = (n) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+const card = (kicker, title) => { const c = el('section', null, 'card'); c.append(el('div', kicker, 'kicker'), el('h2', title)); return c; };
+
+for (const [nombre, texto] of Object.entries(EJEMPLOS)) {
+  const b = el('button', nombre, 'chip'); b.type = 'button';
+  b.onclick = () => { $('texto').value = texto; $('texto').focus(); };
+  $('ejemplos').append(b);
+}
+$('texto').value = EJEMPLOS['Baño y cocina'];
+
+function tarjetaInterpretacion(s) {
+  const c = card('Paso 1 · Gemini', 'Lo que entendió la IA');
+  const datos = [s.cliente.nombre && 'Cliente: ' + s.cliente.nombre, s.cliente.ciudad && 'Ciudad: ' + s.cliente.ciudad, 'Calidad: ' + (s.calidad ? CALIDAD[s.calidad] : 'sin indicar')].filter(Boolean);
+  c.append(el('p', datos.join(' · '), 'muted'));
+  const rooms = el('div', null, 'rooms');
+  for (const r of s.estancias) {
+    const box = el('div', null, 'room');
+    box.append(el('strong', r.nombre), el('span', r.m2 ? r.m2 + ' m²' : 'm² sin indicar', r.m2 ? 'tag' : 'tag warn'));
+    const ul = el('ul');
+    for (const t of r.trabajos) ul.append(el('li', (TRABAJOS[t.tipo] || t.tipo) + (t.unidades ? ' × ' + t.unidades : '')));
+    box.append(ul); rooms.append(box);
+  }
+  if (!s.estancias.length) rooms.append(el('p', 'No se identificó ningún trabajo presupuestable.', 'muted'));
+  c.append(rooms);
+  const det = el('details'); det.className = 'no-print'; det.style.marginTop = '10px';
+  det.append(el('summary', 'Ver datos validados (JSON)'), el('pre', JSON.stringify(s, null, 2)));
+  c.append(det);
+  return c;
+}
+
+function tarjetaPresupuesto(p) {
+  const c = card('Paso 2 · Cálculo con tarifas', 'Borrador para ' + (p.cliente.nombre || 'el cliente') + (p.cliente.ciudad ? ' (' + p.cliente.ciudad + ')' : ''));
+  if (p.parcial) c.append(el('p', 'Total parcial: hay partidas sin medir que no están incluidas.', 'note'));
+  if (!p.lineas.length) { c.append(el('p', 'Todavía no hay partidas que se puedan calcular. Faltan datos del cliente.', 'muted')); return c; }
+  const tabla = el('table');
+  const head = el('tr');
+  [['Concepto', ''], ['Cantidad', 'n'], ['Precio', 'n'], ['Importe', 'n']].forEach(([t, k]) => head.append(el('th', t, k)));
+  const thead = el('thead'); thead.append(head);
+  const body = el('tbody');
+  const grupos = new Map();
+  for (const l of p.lineas) { if (!grupos.has(l.estancia)) grupos.set(l.estancia, []); grupos.get(l.estancia).push(l); }
+  for (const [estancia, lineas] of grupos) {
+    const g = el('tr', null, 'group');
+    const nombre = el('td', estancia); nombre.colSpan = 3;
+    g.append(nombre, el('td', eur(lineas.reduce((s, l) => s + l.importe, 0)), 'n'));
+    body.append(g);
+    for (const l of lineas) {
+      const tr = el('tr');
+      tr.append(el('td', l.concepto), el('td', l.cantidad + ' ' + (l.unidad === 'm2' ? 'm²' : 'ud'), 'n'), el('td', eur(l.precio), 'n'), el('td', eur(l.importe), 'n'));
+      body.append(tr);
+    }
+  }
+  tabla.append(thead, body);
+  const tot = el('div', null, 'totals');
+  for (const [k, v, cls] of [['Subtotal', p.subtotal], ['IVA (21 %)', p.iva], [p.parcial ? 'Total parcial' : 'Total', p.total, 'total']]) {
+    const d = el('div', null, cls); d.append(el('span', k), el('span', eur(v))); tot.append(d);
+  }
+  const acciones = el('div', null, 'row no-print');
+  const imprimir = el('button', 'Imprimir o guardar PDF', 'ghost'); imprimir.type = 'button'; imprimir.onclick = () => window.print();
+  acciones.append(imprimir, el('span', 'Calidad ' + (CALIDAD[p.calidad] || p.calidad) + ' · tarifas ilustrativas', 'muted'));
+  c.append(tabla, tot, acciones);
+  return c;
+}
+
+function tarjetaPreguntas(p) {
+  const c = card('Paso 3 · Seguimiento', 'Preguntas pendientes para el cliente');
+  const ul = el('ul', null, 'questions');
+  p.preguntas.forEach((q) => ul.append(el('li', q)));
+  const mensaje = 'Hola' + (p.cliente.nombre ? ', ' + p.cliente.nombre : '') + ':\n\nGracias por tu solicitud. Para terminar tu presupuesto necesitamos confirmar:\n\n' + p.preguntas.map((q) => '• ' + q).join('\n') + '\n\nEn cuanto nos respondas te enviamos el presupuesto completo.';
+  const area = el('textarea'); area.value = mensaje; area.setAttribute('aria-label', 'Mensaje sugerido para el cliente'); area.style.minHeight = '150px';
+  const fila = el('div', null, 'row no-print');
+  const copiar = el('button', 'Copiar mensaje', 'ghost'); copiar.type = 'button';
+  copiar.onclick = async () => { try { await navigator.clipboard.writeText(area.value); copiar.textContent = 'Copiado'; } catch { area.select(); copiar.textContent = 'Selecciona y copia'; } setTimeout(() => (copiar.textContent = 'Copiar mensaje'), 2000); };
+  fila.append(copiar, el('span', 'El mensaje se arma con las preguntas; no lo redacta la IA.', 'muted'));
+  c.append(ul, el('label', 'Mensaje sugerido'), area, fila);
+  return c;
+}
+
+$('generar').onclick = async () => {
+  const salida = $('salida'), boton = $('generar');
+  salida.replaceChildren(el('p', 'Analizando la solicitud…', 'muted')); boton.disabled = true;
+  try {
+    const r = await fetch('/api/presupuesto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: $('texto').value }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    salida.replaceChildren();
+    if (d.ejemplo) salida.append(el('p', 'Modo de ejemplo: respuesta fija, no se analizó el texto.', 'note'));
+    salida.append(tarjetaInterpretacion(d.solicitud), tarjetaPresupuesto(d.presupuesto));
+    if (d.presupuesto.preguntas.length) salida.append(tarjetaPreguntas(d.presupuesto));
+  } catch (e) {
+    salida.replaceChildren(el('p', 'Error: ' + e.message, 'err'));
+  } finally { boton.disabled = false; }
+};
+</script>
+</body>
+</html>
