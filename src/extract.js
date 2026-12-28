@@ -54,15 +54,17 @@ export function normalize(raw) {
   };
 }
 
-export async function callGemini(text, { apiKey, model = 'gemini-3.5-flash-lite', fetchImpl = fetch } = {}) {
+export async function callGemini(text, { apiKey, model = 'gemini-3.5-flash-lite', fetchImpl = fetch, retries = 2, retryDelayMs = 1500 } = {}) {
   if (!apiKey) throw new Error('Falta GEMINI_API_KEY');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetchImpl(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: PROMPT.replace('{{TEXT}}', text.replaceAll('"""', "'''")) }] }], generationConfig: { temperature: 0 } }),
-    signal: AbortSignal.timeout(30000),
-  });
+  const body = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: PROMPT.replace('{{TEXT}}', text.replaceAll('"""', "'''")) }] }], generationConfig: { temperature: 0 } });
+  let res;
+  // Gemini devuelve 503 o 429 en picos de demanda: se reintenta hasta dos veces con espera creciente.
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body, signal: AbortSignal.timeout(30000) });
+    if (![429, 503].includes(res.status) || attempt === retries) break;
+    await new Promise((r) => setTimeout(r, retryDelayMs * (attempt + 1)));
+  }
   if (!res.ok) throw new Error(`Gemini respondió ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = await res.json();
   const out = (data?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');

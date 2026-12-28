@@ -2,6 +2,10 @@
 
 Demo: recibe la solicitud de un cliente en texto libre y devuelve un borrador de presupuesto y las preguntas pendientes.
 
+**Pruébala en línea:** https://ovifer13.github.io/presupuesto-reformas-ia/
+
+La versión en línea no tiene servidor. Los tres ejemplos usan una respuesta real de Gemini grabada, y la validación y el cálculo se ejecutan en el navegador con el mismo código de `src/`. Para analizar un texto propio hay que pegar una clave de Gemini, que solo se usa en el navegador; la versión completa con servidor se ejecuta en local (ver Uso).
+
 ![Borrador generado a partir de la solicitud de un cliente](docs/demo.png)
 
 ## Cómo funciona

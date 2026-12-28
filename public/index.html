@@ -18,7 +18,10 @@ h2 { font:400 19px Georgia,serif; margin:0 0 10px; }
 .kicker { font-size:11px; letter-spacing:.09em; text-transform:uppercase; color:var(--accent); font-weight:600; margin-bottom:2px; }
 label { font-weight:600; display:block; margin-bottom:6px; }
 textarea { width:100%; min-height:110px; font:inherit; padding:10px 12px; border:1px solid #b9c4c2; border-radius:8px; resize:vertical; }
-textarea:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+input { width:100%; font:inherit; padding:9px 12px; border:1px solid #b9c4c2; border-radius:8px; }
+a { color:var(--accent); }
+.info { background:var(--accent-soft); color:var(--accent); border-radius:8px; padding:8px 12px; margin:0 0 12px; }
+textarea:focus-visible, input:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
 button { font:inherit; cursor:pointer; border-radius:8px; padding:9px 16px; border:1px solid var(--accent); background:var(--accent); color:#fff; }
 button.ghost { background:#fff; color:var(--accent); }
@@ -62,6 +65,11 @@ footer { font-size:12.5px; color:var(--muted); text-align:center; }
       <span class="muted">Ejemplos:</span>
       <span id="ejemplos" class="row" style="margin:0"></span>
     </div>
+    <div id="clave-box" hidden style="margin-top:12px">
+      <label for="clave">Tu clave de Gemini (opcional)</label>
+      <input id="clave" type="password" autocomplete="off" placeholder="Solo hace falta para texto libre">
+      <p class="muted" style="margin:6px 0 0">Esta versión en línea no tiene servidor. Los ejemplos funcionan sin clave. Para analizar un texto propio, pega una clave gratuita de <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>: se usa solo en tu navegador, se envía únicamente a Google y no se guarda.</p>
+    </div>
     <div class="row">
       <button id="generar">Generar borrador</button>
       <span class="muted">La IA solo interpreta el texto. Los importes los calcula el sistema con la tabla de tarifas.</span>
@@ -71,12 +79,9 @@ footer { font-size:12.5px; color:var(--muted); text-align:center; }
   <footer>Demo con tarifas ilustrativas. Los importes no son una oferta real.</footer>
 </main>
 
-<script>
-const EJEMPLOS = {
-  'Baño y cocina': 'Hola, soy Marta, de Valencia. Quiero reformar el baño (unos 6 m2): tirar todo, alicatar, cambiar tuberías y poner sanitarios nuevos. También cambiar el suelo y los muebles de la cocina. Calidad media.',
-  'Piso completo': 'Buenas, soy Javier, de Alicante. Quiero pintar todo el piso: salón de 22 m2 y dos dormitorios de 12 y 10 m2. También cambiar 4 ventanas del salón. Algo económico.',
-  'Faltan datos': 'Hola, quería saber cuánto cuesta reformar la cocina entera y poner suelo nuevo en el salón.',
-};
+<script type="module">
+import { EJEMPLOS } from './ejemplos.js';
+
 const TRABAJOS = { demolicion: 'Demolición', alicatado: 'Alicatado', suelo: 'Suelo nuevo', pintura: 'Pintura', fontaneria: 'Fontanería', electricidad: 'Electricidad', mobiliario_cocina: 'Mobiliario de cocina', sanitarios: 'Sanitarios', ventanas: 'Ventanas' };
 const CALIDAD = { basica: 'básica', media: 'media', alta: 'alta' };
 
@@ -85,12 +90,38 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const eur = (n) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 const card = (kicker, title) => { const c = el('section', null, 'card'); c.append(el('div', kicker, 'kicker'), el('h2', title)); return c; };
 
-for (const [nombre, texto] of Object.entries(EJEMPLOS)) {
-  const b = el('button', nombre, 'chip'); b.type = 'button';
-  b.onclick = () => { $('texto').value = texto; $('texto').focus(); };
+for (const e of EJEMPLOS) {
+  const b = el('button', e.nombre, 'chip'); b.type = 'button';
+  b.onclick = () => { $('texto').value = e.texto; $('texto').focus(); };
   $('ejemplos').append(b);
 }
-$('texto').value = EJEMPLOS['Baño y cocina'];
+$('texto').value = EJEMPLOS[0].texto;
+
+// Con servidor (npm start) la clave vive en el servidor. Sin servidor (GitHub Pages) todo corre en el navegador.
+const conServidor = await fetch('api/estado').then((r) => r.ok && (r.headers.get('content-type') || '').includes('json')).catch(() => false);
+$('clave-box').hidden = conServidor;
+
+async function obtener(texto) {
+  if (conServidor) {
+    const r = await fetch('api/presupuesto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    return { ...d, aviso: d.ejemplo ? 'Modo de ejemplo: respuesta fija, no se analizó el texto.' : null };
+  }
+  const [{ buildBudget }, { normalize, extractRequest }] = await Promise.all([import('./src/budget.js'), import('./src/extract.js')]);
+  const grabado = EJEMPLOS.find((e) => e.texto.trim() === texto.trim());
+  let solicitud, aviso = null;
+  if (grabado) {
+    solicitud = normalize(grabado.solicitud);
+    aviso = 'Ejemplo grabado: el paso 1 es una respuesta real de Gemini guardada. La validación y el cálculo se ejecutan ahora en tu navegador.';
+  } else {
+    const clave = $('clave').value.trim();
+    if (!clave) throw new Error('para analizar un texto propio en esta versión en línea hace falta tu clave de Gemini. Los ejemplos funcionan sin clave.');
+    if (texto.trim().length < 10) throw new Error('describe la reforma con algo más de detalle.');
+    solicitud = await extractRequest(texto, { apiKey: clave });
+  }
+  return { solicitud, presupuesto: buildBudget(solicitud), aviso };
+}
 
 function tarjetaInterpretacion(s) {
   const c = card('Paso 1 · Gemini', 'Lo que entendió la IA');
@@ -164,11 +195,9 @@ $('generar').onclick = async () => {
   const salida = $('salida'), boton = $('generar');
   salida.replaceChildren(el('p', 'Analizando la solicitud…', 'muted')); boton.disabled = true;
   try {
-    const r = await fetch('/api/presupuesto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: $('texto').value }) });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error);
+    const d = await obtener($('texto').value);
     salida.replaceChildren();
-    if (d.ejemplo) salida.append(el('p', 'Modo de ejemplo: respuesta fija, no se analizó el texto.', 'note'));
+    if (d.aviso) salida.append(el('p', d.aviso, 'info'));
     salida.append(tarjetaInterpretacion(d.solicitud), tarjetaPresupuesto(d.presupuesto));
     if (d.presupuesto.preguntas.length) salida.append(tarjetaPreguntas(d.presupuesto));
   } catch (e) {

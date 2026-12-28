@@ -59,3 +59,20 @@ test('no repite la pregunta de los metros si el modelo ya la hizo', () => {
   const b = buildBudget({ ...base, faltan: ['¿Cuántos metros cuadrados tiene la cocina?'], estancias: [{ nombre: 'cocina', tipo: 'cocina', m2: null, trabajos: [{ tipo: 'suelo', unidades: null }] }] });
   assert.deepEqual(b.preguntas, ['¿Cuántos metros cuadrados tiene la cocina?']);
 });
+
+test('callGemini reintenta cuando Gemini responde 503', async () => {
+  let calls = 0;
+  const fetchImpl = async () => (++calls < 3
+    ? { ok: false, status: 503, text: async () => 'ocupado' }
+    : { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"estancias":[]}' }] } }] }) });
+  const r = await extractRequest('Quiero cambiar el suelo del baño', { apiKey: 'k', fetchImpl, retryDelayMs: 1 });
+  assert.equal(calls, 3);
+  assert.deepEqual(r.estancias, []);
+});
+
+test('los ejemplos grabados producen un borrador sin llamar a Gemini', async () => {
+  const { EJEMPLOS } = await import('../public/ejemplos.js');
+  assert.equal(EJEMPLOS.length, 3);
+  const totals = EJEMPLOS.map((e) => buildBudget(normalize(e.solicitud)).total);
+  assert.deepEqual(totals, [3146, 3283.46, 0]);
+});

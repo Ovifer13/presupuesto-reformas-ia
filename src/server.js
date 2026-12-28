@@ -27,6 +27,9 @@ const send = (res, status, body, type = 'application/json; charset=utf-8') => {
 
 const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/') return send(res, 200, readFileSync(root + 'public/index.html', 'utf8'), 'text/html; charset=utf-8');
+  if (req.method === 'GET' && req.url === '/ejemplos.js') return send(res, 200, readFileSync(root + 'public/ejemplos.js', 'utf8'), 'text/javascript; charset=utf-8');
+  // La página lo consulta para saber si hay servidor; en la versión estática (GitHub Pages) no existe.
+  if (req.method === 'GET' && req.url === '/api/estado') return send(res, 200, { servidor: true });
   if (req.method === 'POST' && req.url === '/api/presupuesto') {
     let body = '';
     for await (const chunk of req) { body += chunk; if (body.length > 20000) return send(res, 413, { error: 'Solicitud demasiado larga' }); }
