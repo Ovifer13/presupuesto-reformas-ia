@@ -2,7 +2,7 @@
 
 Demo: recibe la solicitud de un cliente en texto libre y devuelve un borrador de presupuesto y las preguntas pendientes.
 
-![Borrador generado a partir de la solicitud de un cliente](docs/captura.png)
+![Borrador generado a partir de la solicitud de un cliente](docs/demo.png)
 
 ## Cómo funciona
 
